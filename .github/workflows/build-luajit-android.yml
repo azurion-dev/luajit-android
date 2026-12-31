@@ -1,0 +1,34 @@
+name: LuaJIT para Android
+on: workflow_dispatch
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ferramentas para o alvo 32 bits
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+
+      - name: Compilar
+        run: |
+          git clone --depth 1 --branch v2.1 https://github.com/LuaJIT/LuaJIT.git
+          BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          build() { # pasta-ABI compilador compilador-do-host
+            make -C LuaJIT clean
+            make -C LuaJIT/src -j"$(nproc)" libluajit.so \
+              HOST_CC="$3" CROSS="$BIN/llvm-" \
+              STATIC_CC="$BIN/$2" DYNAMIC_CC="$BIN/$2 -fPIC" TARGET_LD="$BIN/$2" \
+              TARGET_AR="$BIN/llvm-ar rcus" TARGET_STRIP="$BIN/llvm-strip" \
+              TARGET_SYS=Linux TARGET_SONAME=liblua51.so \
+              TARGET_LDFLAGS="-Wl,-z,max-page-size=16384"
+            mkdir -p "out/Plugins/Android/libs/$1"
+            cp LuaJIT/src/libluajit.so "out/Plugins/Android/libs/$1/liblua51.so"
+          }
+          build arm64-v8a   aarch64-linux-android23-clang    "gcc"
+          build armeabi-v7a armv7a-linux-androideabi23-clang "gcc -m32"
+          cp LuaJIT/COPYRIGHT out/Plugins/Android/LuaJIT-LICENSE.txt
+          file out/Plugins/Android/libs/*/liblua51.so
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liblua51-android
+          path: out/
